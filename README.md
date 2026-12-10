@@ -11,3 +11,5 @@ Sistema Web de Gestión Integral para Taller Mecánico - IS2
 -Sprint 5: Migraciones de órdenes de trabajo, mecánicos y alertas de stock bajo (HU-20).
 
 -Sprint 6: Consumo interno en lote desde MS-03 y control de concurrencia en stock.
+
+-Sprint 7: Migraciones de facturación, vistas de saldos, precios históricos y pagos sin exceder saldo.
