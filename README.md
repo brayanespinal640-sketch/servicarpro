@@ -13,3 +13,5 @@ Sistema Web de Gestión Integral para Taller Mecánico - IS2
 -Sprint 6: Consumo interno en lote desde MS-03 y control de concurrencia en stock.
 
 -Sprint 7: Migraciones de facturación, vistas de saldos, precios históricos y pagos sin exceder saldo.
+
+-Sprint 8: Reportes financieros y de existencias, índices de rendimiento y respaldo de BD.
