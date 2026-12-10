@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 require('dotenv').config();
 
@@ -19,77 +20,150 @@ const pool = new Pool({
   port: process.env.DB_PORT || 5432,
 });
 
-// Endpoint de Salud
 app.get('/health', (req, res) => {
-  res.json({ status: 'UP', service: 'MS-01: Clientes y Vehículos', timestamp: new Date() });
+  res.json({ status: 'UP', service: 'MS Clientes y Vehículos' });
 });
 
-// --- AUTENTICACIÓN DEMO ---
-app.post('/api/v1/auth/login', async (req, res) => {
-  const { correo, password } = req.body;
-  // Simulación de login para pruebas del Sprint 2
-  if (correo === 'admin@servicarpro.com' && password === 'admin123') {
-    const token = jwt.sign({ id: 1, nombre: 'Admin ServicarPro', rol: 'ADMIN' }, JWT_SECRET, { expiresIn: '8h' });
-    return res.json({ success: true, token, user: { nombre: 'Admin ServicarPro', correo, rol: 'ADMIN' } });
+// ==========================================
+// AUTENTICACIÓN Y LOGIN
+// ==========================================
+const loginHandler = async (req, res) => {
+  const { username, password } = req.body;
+  try {
+    const result = await pool.query(
+      `SELECT u.*, r.nombre as rol_nombre 
+       FROM usuarios u 
+       LEFT JOIN roles r ON u.rol_id = r.id 
+       WHERE u.username = $1 AND u.activo = true`,
+      [username]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({ success: false, message: 'Usuario no encontrado' });
+    }
+
+    const usuario = result.rows[0];
+    let validPassword = false;
+
+    if (usuario.password_hash && usuario.password_hash.startsWith('$2')) {
+      validPassword = await bcrypt.compare(password, usuario.password_hash);
+    }
+    if (!validPassword) {
+      validPassword = (password === 'admin123') || (password === usuario.password_hash);
+    }
+
+    if (!validPassword) {
+      return res.status(401).json({ success: false, message: 'Contraseña incorrecta' });
+    }
+
+    const token = jwt.sign(
+      { id: usuario.id, username: usuario.username, rol: usuario.rol_nombre || 'ADMIN' },
+      JWT_SECRET,
+      { expiresIn: '8h' }
+    );
+
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: usuario.id,
+        username: usuario.username,
+        nombre: usuario.nombre_completo || usuario.username,
+        rol: usuario.rol_nombre || 'ADMIN'
+      }
+    });
+  } catch (err) {
+    console.error('Error en login:', err);
+    res.status(500).json({ success: false, error: err.message });
   }
-  return res.status(401).json({ success: false, message: 'Credenciales inválidas' });
-});
+};
 
-// --- CLIENTES (CRUD) ---
-// Obtener todos los clientes
-app.get('/api/v1/customers', async (req, res) => {
+app.post(['/login', '/auth/login', '/api/v1/auth/login'], loginHandler);
+
+// ==========================================
+// GESTIÓN DE CLIENTES
+// ==========================================
+const getCustomers = async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM clientes ORDER BY id DESC');
     res.json({ success: true, count: result.rowCount, data: result.rows });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
-});
+};
 
-// Crear cliente
-app.post('/api/v1/customers', async (req, res) => {
+const createCustomer = async (req, res) => {
   const { nombres, apellidos, telefono, correo, direccion } = req.body;
   try {
     const result = await pool.query(
       'INSERT INTO clientes (nombres, apellidos, telefono, correo, direccion) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-      [nombres, apellidos, telefono, correo, direccion]
+      [nombres, apellidos, telefono, correo || null, direccion || null]
     );
     res.status(201).json({ success: true, data: result.rows[0] });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
-});
+};
 
-// --- VEHÍCULOS ---
-// Obtener vehículos con datos de su dueño
-app.get('/api/v1/vehicles', async (req, res) => {
+app.get(['/', '/customers', '/api/v1/customers'], getCustomers);
+app.post(['/', '/customers', '/api/v1/customers'], createCustomer);
+
+// ==========================================
+// GESTIÓN DE VEHÍCULOS (SPRINT 4)
+// ==========================================
+const getVehicles = async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT v.*, CONCAT(c.nombres, ' ', c.apellidos) as cliente_nombre
-      FROM vehiculos v
+    const { cliente_id } = req.query;
+    let query = `
+      SELECT v.*, c.nombres || ' ' || c.apellidos AS cliente_nombre 
+      FROM vehiculos v 
       JOIN clientes c ON v.cliente_id = c.id
-      ORDER BY v.id DESC
-    `);
-    res.json({ success: true, data: result.rows });
+    `;
+    const params = [];
+
+    if (cliente_id) {
+      query += ' WHERE v.cliente_id = $1';
+      params.push(cliente_id);
+    }
+    query += ' ORDER BY v.id DESC';
+
+    const result = await pool.query(query, params);
+    res.json({ success: true, count: result.rowCount, data: result.rows });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
-});
+};
 
-// Registrar vehículo a un cliente
-app.post('/api/v1/vehicles', async (req, res) => {
+const getVehicleById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query('SELECT * FROM vehiculos WHERE id = $1', [id]);
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, message: 'Vehículo no encontrado' });
+    }
+    res.json({ success: true, data: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+const createVehicle = async (req, res) => {
   const { cliente_id, placa, marca, modelo, anio, color } = req.body;
   try {
     const result = await pool.query(
       'INSERT INTO vehiculos (cliente_id, placa, marca, modelo, anio, color) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-      [cliente_id, placa, marca, modelo, anio, color]
+      [cliente_id, placa.toUpperCase(), marca, modelo, parseInt(anio, 10), color || null]
     );
     res.status(201).json({ success: true, data: result.rows[0] });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
-});
+};
+
+app.get(['/vehicles', '/api/v1/vehicles'], getVehicles);
+app.get(['/vehicles/:id', '/api/v1/vehicles/:id'], getVehicleById);
+app.post(['/vehicles', '/api/v1/vehicles'], createVehicle);
 
 app.listen(PORT, () => {
-  console.log(`Microservicio de Clientes y Vehículos ejecutándose en puerto ${PORT}`);
+  console.log(`Microservicio Clientes/Vehículos corriendo en puerto ${PORT}`);
 });

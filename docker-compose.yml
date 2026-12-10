@@ -22,6 +22,9 @@ services:
       - "8000:8000"
     environment:
       PORT_GATEWAY: 8000
+      MS_OPERATIONS_URL: http://ms-operations:3002
+      MS_INVENTORY_URL: http://ms-inventory:3003
+      MS_BILLING_URL: http://ms-billing:3004
     depends_on:
       - postgres
 
@@ -39,7 +42,57 @@ services:
     depends_on:
       - postgres
 
-frontend:
+  ms-operations:
+    build: ./services/workshop-operations
+    container_name: servicarpro_ms_operations
+    ports:
+      - "3002:3002"
+    environment:
+      PORT_OPERATIONS: 3002
+      DB_HOST: postgres
+      DB_USER: servicar_user
+      DB_PASSWORD: servicar_pass
+      DB_NAME: servicarpro_db
+      DB_PORT: 5432
+      MS_CUSTOMERS_URL: http://ms-customers:3001
+      MS_INVENTORY_URL: http://ms-inventory:3003
+      MS_BILLING_URL: http://ms-billing:3004
+    depends_on:
+      - postgres
+      - ms-customers
+
+  ms-inventory:
+    build: ./services/inventory
+    container_name: servicarpro_ms_inventory
+    ports:
+      - "3003:3003"
+    environment:
+      PORT_INVENTORY: 3003
+      DB_HOST: postgres
+      DB_USER: servicar_user
+      DB_PASSWORD: servicar_pass
+      DB_NAME: servicarpro_db
+    depends_on:
+      - postgres
+
+  ms-billing:
+    build: ./services/billing-payments
+    container_name: servicarpro_ms_billing
+    ports:
+      - "3004:3004"
+    environment:
+      PORT_BILLING: 3004
+      DB_HOST: postgres
+      DB_USER: servicar_user
+      DB_PASSWORD: servicar_pass
+      DB_NAME: servicarpro_db
+      DB_PORT: 5432
+      MS_OPERATIONS_URL: http://ms-operations:3002
+    depends_on:
+      - postgres
+      - ms-operations
+
+  frontend:
     build: ./frontend
     container_name: servicarpro_frontend
     ports:
