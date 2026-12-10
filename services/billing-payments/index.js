@@ -16,6 +16,7 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD || 'servicar_pass',
   database: process.env.DB_NAME || 'servicarpro_db',
   port: process.env.DB_PORT || 5432,
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false
 });
 
 app.get('/health', (req, res) => {

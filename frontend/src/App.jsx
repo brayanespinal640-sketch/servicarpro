@@ -29,7 +29,8 @@ import {
   Ban
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:8000/api/v1';
+const API_BASE = 'https://hip-ghosts-add.loca.lt/api/v1';
+axios.defaults.headers.common['bypass-tunnel-reminder'] = 'true';
 
 // Componente reutilizable de formato de moneda (Sprint 7)
 function Currency({ amount }) {
